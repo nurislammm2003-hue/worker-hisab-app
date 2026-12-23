@@ -1,0 +1,441 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Worker account profile and status flags (PII isolated to owner and admin).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 200 },
+        "name": { "type": "string", "maxLength": 100 },
+        "bio": { "type": "string", "maxLength": 250 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "companyName": { "type": "string", "maxLength": 120 },
+        "designation": { "type": "string", "maxLength": 80 },
+        "grade": { "type": "string", "maxLength": 40 },
+        "workerId": { "type": "string", "maxLength": 60 },
+        "joiningDate": { "type": "string", "maxLength": 30 },
+        "photoDataUrl": { "type": "string", "maxLength": 150000 },
+        "role": { "type": "string", "enum": ["user", "admin"] },
+        "isBlocked": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "name", "role", "isBlocked", "createdAt", "updatedAt"]
+    },
+    "SalaryConfig": {
+      "title": "SalaryConfig",
+      "description": "User salary structure, allowances, bonuses, and monthly income/expense targets.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "basicSalary": { "type": "number" },
+        "otRatePerHour": { "type": "number" },
+        "nightBillAmount": { "type": "number" },
+        "tiffinBillAmount": { "type": "number" },
+        "attendanceBonus": { "type": "number" },
+        "productionBonus": { "type": "number" },
+        "otherBonuses": { "type": "array", "description": "Bounded up to 20 custom bonus items" },
+        "incomeTarget": { "type": "number" },
+        "expenseTarget": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "basicSalary",
+        "otRatePerHour",
+        "nightBillAmount",
+        "tiffinBillAmount",
+        "attendanceBonus",
+        "productionBonus",
+        "otherBonuses",
+        "incomeTarget",
+        "expenseTarget",
+        "updatedAt"
+      ]
+    },
+    "WorkLog": {
+      "title": "WorkLog",
+      "description": "Daily overtime, night bill, tiffin bill, and attendance entry.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "date": { "type": "string", "maxLength": 20 },
+        "status": { "type": "string", "enum": ["present", "leave", "absent", "holiday"] },
+        "otHours": { "type": "number" },
+        "nightBill": { "type": "boolean" },
+        "tiffinBill": { "type": "boolean" },
+        "extraIncome": { "type": "number" },
+        "note": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "date", "status", "otHours", "nightBill", "tiffinBill", "extraIncome", "note", "createdAt", "updatedAt"]
+    },
+    "ExpenseEntry": {
+      "title": "ExpenseEntry",
+      "description": "Daily expense record with category and location.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "date": { "type": "string", "maxLength": 20 },
+        "category": { "type": "string", "maxLength": 60 },
+        "whereSpent": { "type": "string", "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 250 },
+        "amount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "date", "category", "whereSpent", "description", "amount", "createdAt", "updatedAt"]
+    },
+    "ShopDueEntry": {
+      "title": "ShopDueEntry",
+      "description": "Shop due / credit tracking record.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "shopName": { "type": "string", "maxLength": 120 },
+        "shopPhone": { "type": "string", "maxLength": 30 },
+        "items": { "type": "string", "maxLength": 250 },
+        "amount": { "type": "number" },
+        "paidAmount": { "type": "number" },
+        "date": { "type": "string", "maxLength": 20 },
+        "isSettled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "shopName", "shopPhone", "items", "amount", "paidAmount", "date", "isSettled", "createdAt", "updatedAt"]
+    },
+    "LoanEntry": {
+      "title": "LoanEntry",
+      "description": "Loan given or taken record.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["given", "taken"] },
+        "personName": { "type": "string", "maxLength": 120 },
+        "personPhone": { "type": "string", "maxLength": 30 },
+        "amount": { "type": "number" },
+        "date": { "type": "string", "maxLength": 20 },
+        "note": { "type": "string", "maxLength": 250 },
+        "isSettled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "type", "personName", "personPhone", "amount", "date", "note", "isSettled", "createdAt", "updatedAt"]
+    },
+    "NoteEntry": {
+      "title": "NoteEntry",
+      "description": "Personal notebook entry.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 150 },
+        "content": { "type": "string", "maxLength": 5000 },
+        "isPinned": { "type": "boolean" },
+        "date": { "type": "string", "maxLength": 20 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "content", "isPinned", "date", "createdAt", "updatedAt"]
+    },
+    "NoticeItem": {
+      "title": "NoticeItem",
+      "description": "Admin-published notice board & auto-update announcement.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "maxLength": 160 },
+        "body": { "type": "string", "maxLength": 2000 },
+        "category": { "type": "string", "enum": ["notice", "update", "urgent"] },
+        "versionTag": { "type": "string", "maxLength": 30 },
+        "authorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "body", "category", "versionTag", "authorId", "createdAt", "updatedAt"]
+    },
+    "AppConfig": {
+      "title": "AppConfig",
+      "description": "Global application update config pushed by admin.",
+      "type": "object",
+      "properties": {
+        "version": { "type": "string", "maxLength": 30 },
+        "updateTitle": { "type": "string", "maxLength": 150 },
+        "updateNotes": { "type": "string", "maxLength": 1000 },
+        "updatedBy": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["version", "updateTitle", "updateNotes", "updatedBy", "updatedAt"]
+    },
+    "SupportThread": {
+      "title": "SupportThread",
+      "description": "User complaint/suggestion conversation thread with admin.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userName": { "type": "string", "maxLength": 100 },
+        "userPhone": { "type": "string", "maxLength": 30 },
+        "lastMessage": { "type": "string", "maxLength": 300 },
+        "unreadByAdmin": { "type": "boolean" },
+        "unreadByUser": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "userName", "userPhone", "lastMessage", "unreadByAdmin", "unreadByUser", "updatedAt"]
+    },
+    "SupportMessage": {
+      "title": "SupportMessage",
+      "description": "Individual message inside a user-admin support thread.",
+      "type": "object",
+      "properties": {
+        "senderId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderRole": { "type": "string", "enum": ["user", "admin"] },
+        "text": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["senderId", "senderRole", "text", "createdAt"]
+    },
+    "AdminSingleton": {
+      "title": "AdminSingleton",
+      "description": "Single immutable admin registry document locking admin privileges to the first claimed account.",
+      "type": "object",
+      "properties": {
+        "adminUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "initialized": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["adminUid", "initialized", "createdAt"]
+    },
+    "BookRoom": {
+      "title": "BookRoom",
+      "description": "Custom Book category/room created by admin (e.g., stories, poems, songs).",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 80 },
+        "nameEn": { "type": "string", "maxLength": 80 },
+        "emoji": { "type": "string", "maxLength": 16 },
+        "colorKey": { "type": "string", "enum": ["emerald", "teal", "blue", "pink", "purple", "amber", "rose", "indigo"] },
+        "order": { "type": "number" },
+        "isActive": { "type": "boolean" },
+        "authorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "emoji", "colorKey", "order", "isActive", "authorId", "createdAt", "updatedAt"]
+    },
+    "BookPost": {
+      "title": "BookPost",
+      "description": "Admin-published writing inside a Book room, readable by all workers.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 200 },
+        "content": { "type": "string", "maxLength": 20000 },
+        "authorName": { "type": "string", "maxLength": 100 },
+        "authorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "imageDataUrl": { "type": "string", "maxLength": 220000 },
+        "likesCount": { "type": "number" },
+        "isPublished": { "type": "boolean" },
+        "publishedAt": { "type": "string", "maxLength": 20 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomId", "title", "content", "authorName", "authorId", "likesCount", "isPublished", "publishedAt", "createdAt", "updatedAt"]
+    },
+    "BookLike": {
+      "title": "BookLike",
+      "description": "Per-user like marker on a BookPost.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "createdAt"]
+    },
+    "CustomFeature": {
+      "title": "CustomFeature",
+      "description": "Admin-created dynamic feature displayed in Home, Bottom Nav, or More page.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "maxLength": 80 },
+        "emoji": { "type": "string", "maxLength": 16 },
+        "description": { "type": "string", "maxLength": 400 },
+        "content": { "type": "string", "maxLength": 4000 },
+        "placement": { "type": "string", "enum": ["home", "bottom_nav", "more"] },
+        "toolMode": { "type": "string", "enum": ["info", "calculator", "prayer_times", "ot_quick"] },
+        "isActive": { "type": "boolean" },
+        "order": { "type": "number" },
+        "authorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "emoji", "description", "placement", "isActive", "order", "authorId", "createdAt", "updatedAt"]
+    },
+    "AiChatMessage": {
+      "title": "AiChatMessage",
+      "description": "User AI assistant conversation message stored per user.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["user", "model"] },
+        "text": { "type": "string", "maxLength": 12000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "role", "text", "createdAt"]
+    },
+    "AppStatsCounter": {
+      "title": "AppStatsCounter",
+      "description": "Atomic sequential counter for assigning USER-001, USER-002 IDs to first-time devices.",
+      "type": "object",
+      "properties": {
+        "count": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["count", "updatedAt"]
+    },
+    "TrackedUser": {
+      "title": "TrackedUser",
+      "description": "Device-level user tracking record supporting users with or without Gmail.",
+      "type": "object",
+      "properties": {
+        "deviceId": { "type": "string", "maxLength": 96, "pattern": "^dev_[a-f0-9]{16,64}$" },
+        "userCode": { "type": "string", "maxLength": 20, "pattern": "^USER-[0-9]{3,8}$" },
+        "profileName": { "type": "string", "maxLength": 100 },
+        "deviceName": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 200 },
+        "uid": { "type": "string", "maxLength": 128 },
+        "isBlocked": { "type": "boolean" },
+        "mergedInto": { "type": "string", "maxLength": 96 },
+        "joinedDateIso": { "type": "string", "maxLength": 20 },
+        "joinedAt": { "type": "string", "format": "date-time" },
+        "lastSeenAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["deviceId", "userCode", "profileName", "deviceName", "email", "uid", "joinedDateIso", "joinedAt", "lastSeenAt"]
+    },
+    "AdminNotification": {
+      "title": "AdminNotification",
+      "description": "Real-time notification delivered to Admin bell icon when a new user joins.",
+      "type": "object",
+      "properties": {
+        "type": { "type": "string", "enum": ["new_user"] },
+        "title": { "type": "string", "maxLength": 120 },
+        "message": { "type": "string", "maxLength": 240 },
+        "userCode": { "type": "string", "maxLength": 20 },
+        "profileName": { "type": "string", "maxLength": 100 },
+        "deviceId": { "type": "string", "maxLength": 96 },
+        "isRead": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["type", "title", "message", "userCode", "profileName", "deviceId", "isRead", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Worker profile document owned by userId."
+    },
+    "/users/{userId}/config/{configId}": {
+      "schema": { "$ref": "#/entities/SalaryConfig" },
+      "description": "Salary rate configuration and monthly targets for userId."
+    },
+    "/users/{userId}/work_logs/{logId}": {
+      "schema": { "$ref": "#/entities/WorkLog" },
+      "description": "Daily overtime, night bill, tiffin bill, and attendance records."
+    },
+    "/users/{userId}/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/ExpenseEntry" },
+      "description": "Daily expense records."
+    },
+    "/users/{userId}/shop_dues/{dueId}": {
+      "schema": { "$ref": "#/entities/ShopDueEntry" },
+      "description": "Shop due / credit tracking records."
+    },
+    "/users/{userId}/loans/{loanId}": {
+      "schema": { "$ref": "#/entities/LoanEntry" },
+      "description": "Personal loan given or taken records."
+    },
+    "/users/{userId}/notes/{noteId}": {
+      "schema": { "$ref": "#/entities/NoteEntry" },
+      "description": "Personal worker notebook entries."
+    },
+    "/users/{userId}/ai_messages/{messageId}": {
+      "schema": { "$ref": "#/entities/AiChatMessage" },
+      "description": "Persistent AI assistant chat messages for userId."
+    },
+    "/notices/{noticeId}": {
+      "schema": { "$ref": "#/entities/NoticeItem" },
+      "description": "Admin-published announcements and notices."
+    },
+    "/app_config/{configId}": {
+      "schema": { "$ref": "#/entities/AppConfig" },
+      "description": "Global live update metadata published by admin."
+    },
+    "/support_threads/{threadId}": {
+      "schema": { "$ref": "#/entities/SupportThread" },
+      "description": "Support & complaint thread between worker and admin."
+    },
+    "/support_threads/{threadId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/SupportMessage" },
+      "description": "Messages inside a worker-admin support thread."
+    },
+    "/admin_registry/{registryId}": {
+      "schema": { "$ref": "#/entities/AdminSingleton" },
+      "description": "Single immutable admin lock document."
+    },
+    "/book_rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/BookRoom" },
+      "description": "Admin-managed Book rooms/categories."
+    },
+    "/book_posts/{postId}": {
+      "schema": { "$ref": "#/entities/BookPost" },
+      "description": "Admin-published Book writings (stories, poems, songs, puzzles)."
+    },
+    "/book_posts/{postId}/likes/{userId}": {
+      "schema": { "$ref": "#/entities/BookLike" },
+      "description": "Individual worker like records on Book writings."
+    },
+    "/custom_features/{featureId}": {
+      "schema": { "$ref": "#/entities/CustomFeature" },
+      "description": "Admin-created dynamic features shown to users."
+    },
+    "/app_stats/{statId}": {
+      "schema": { "$ref": "#/entities/AppStatsCounter" },
+      "description": "Global atomic user sequence counter."
+    },
+    "/tracked_users/{deviceId}": {
+      "schema": { "$ref": "#/entities/TrackedUser" },
+      "description": "Unique device/user tracking records accessible by admin."
+    },
+    "/tracked_users/{deviceId}/profile/{profileId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Device-only worker profile document for non-Gmail users."
+    },
+    "/tracked_users/{deviceId}/config/{configId}": {
+      "schema": { "$ref": "#/entities/SalaryConfig" },
+      "description": "Salary rate configuration and targets for device-only users."
+    },
+    "/tracked_users/{deviceId}/work_logs/{logId}": {
+      "schema": { "$ref": "#/entities/WorkLog" },
+      "description": "Daily work logs for device-only users."
+    },
+    "/tracked_users/{deviceId}/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/ExpenseEntry" },
+      "description": "Daily expense records for device-only users."
+    },
+    "/tracked_users/{deviceId}/shop_dues/{dueId}": {
+      "schema": { "$ref": "#/entities/ShopDueEntry" },
+      "description": "Shop due records for device-only users."
+    },
+    "/tracked_users/{deviceId}/loans/{loanId}": {
+      "schema": { "$ref": "#/entities/LoanEntry" },
+      "description": "Personal loan records for device-only users."
+    },
+    "/tracked_users/{deviceId}/notes/{noteId}": {
+      "schema": { "$ref": "#/entities/NoteEntry" },
+      "description": "Personal notebook entries for device-only users."
+    },
+    "/admin_notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/AdminNotification" },
+      "description": "New user join notifications for Admin bell icon."
+    }
+  }
+}

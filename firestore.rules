@@ -1,0 +1,1059 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidDeviceId(id) {
+      return id is string && id.size() >= 20 && id.size() <= 96 && id.matches('^dev_[a-f0-9]{16,64}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerified()
+        && exists(/databases/$(database)/documents/admin_registry/singleton)
+        && get(/databases/$(database)/documents/admin_registry/singleton).data.adminUid == request.auth.uid;
+    }
+
+    function isNotBlocked(userId) {
+      return !exists(/databases/$(database)/documents/users/$(userId)) ||
+        get(/databases/$(database)/documents/users/$(userId)).data.isBlocked == false;
+    }
+
+    function isDeviceNotBlocked(deviceId) {
+      return exists(/databases/$(database)/documents/tracked_users/$(deviceId))
+        && (!('isBlocked' in get(/databases/$(database)/documents/tracked_users/$(deviceId)).data)
+          || get(/databases/$(database)/documents/tracked_users/$(deviceId)).data.isBlocked == false);
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'name', 'role', 'isBlocked', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid', 'email', 'name', 'bio', 'phone', 'companyName',
+          'designation', 'grade', 'workerId', 'joiningDate',
+          'photoDataUrl', 'role', 'isBlocked', 'createdAt', 'updatedAt'
+        ])
+        && data.uid is string && data.uid == userId && data.uid.size() <= 128
+        && data.email is string && data.email.size() <= 200
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && (!('bio' in data) || (data.bio is string && data.bio.size() <= 250))
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 30))
+        && (!('companyName' in data) || (data.companyName is string && data.companyName.size() <= 120))
+        && (!('designation' in data) || (data.designation is string && data.designation.size() <= 80))
+        && (!('grade' in data) || (data.grade is string && data.grade.size() <= 40))
+        && (!('workerId' in data) || (data.workerId is string && data.workerId.size() <= 60))
+        && (!('joiningDate' in data) || (data.joiningDate is string && data.joiningDate.size() <= 30))
+        && (!('photoDataUrl' in data) || (data.photoDataUrl is string && data.photoDataUrl.size() <= 150000))
+        && data.role in ['user', 'admin']
+        && data.isBlocked is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSalaryConfig(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'basicSalary', 'otRatePerHour', 'nightBillAmount',
+          'tiffinBillAmount', 'attendanceBonus', 'productionBonus',
+          'otherBonuses', 'incomeTarget', 'expenseTarget', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'basicSalary', 'otRatePerHour', 'nightBillAmount',
+          'tiffinBillAmount', 'attendanceBonus', 'productionBonus',
+          'otherBonuses', 'incomeTarget', 'expenseTarget', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId && data.ownerId.size() <= 128
+        && data.basicSalary is number && data.basicSalary >= 0 && data.basicSalary <= 10000000
+        && data.otRatePerHour is number && data.otRatePerHour >= 0 && data.otRatePerHour <= 100000
+        && data.nightBillAmount is number && data.nightBillAmount >= 0 && data.nightBillAmount <= 100000
+        && data.tiffinBillAmount is number && data.tiffinBillAmount >= 0 && data.tiffinBillAmount <= 100000
+        && data.attendanceBonus is number && data.attendanceBonus >= 0 && data.attendanceBonus <= 1000000
+        && data.productionBonus is number && data.productionBonus >= 0 && data.productionBonus <= 1000000
+        && data.otherBonuses is list && data.otherBonuses.size() <= 20
+        && (data.otherBonuses.size() == 0 || data.otherBonuses[0] is map)
+        && data.incomeTarget is number && data.incomeTarget >= 0 && data.incomeTarget <= 100000000
+        && data.expenseTarget is number && data.expenseTarget >= 0 && data.expenseTarget <= 100000000
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkLog(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'date', 'status', 'otHours', 'nightBill',
+          'tiffinBill', 'extraIncome', 'note', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'date', 'status', 'otHours', 'nightBill',
+          'tiffinBill', 'extraIncome', 'note', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId && data.ownerId.size() <= 128
+        && data.date is string && data.date.size() >= 8 && data.date.size() <= 20
+        && data.status in ['present', 'leave', 'absent', 'holiday']
+        && data.otHours is number && data.otHours >= 0 && data.otHours <= 24
+        && data.nightBill is bool
+        && data.tiffinBill is bool
+        && data.extraIncome is number && data.extraIncome >= 0 && data.extraIncome <= 10000000
+        && data.note is string && data.note.size() <= 300
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidExpenseEntry(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'date', 'category', 'whereSpent', 'description',
+          'amount', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'date', 'category', 'whereSpent', 'description',
+          'amount', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId && data.ownerId.size() <= 128
+        && data.date is string && data.date.size() >= 8 && data.date.size() <= 20
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 60
+        && data.whereSpent is string && data.whereSpent.size() <= 120
+        && data.description is string && data.description.size() <= 250
+        && data.amount is number && data.amount >= 0 && data.amount <= 10000000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidShopDueEntry(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'shopName', 'shopPhone', 'items', 'amount',
+          'paidAmount', 'date', 'isSettled', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'shopName', 'shopPhone', 'items', 'amount',
+          'paidAmount', 'date', 'isSettled', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId && data.ownerId.size() <= 128
+        && data.shopName is string && data.shopName.size() >= 1 && data.shopName.size() <= 120
+        && data.shopPhone is string && data.shopPhone.size() <= 30
+        && data.items is string && data.items.size() <= 250
+        && data.amount is number && data.amount >= 0 && data.amount <= 10000000
+        && data.paidAmount is number && data.paidAmount >= 0 && data.paidAmount <= 10000000
+        && data.date is string && data.date.size() >= 8 && data.date.size() <= 20
+        && data.isSettled is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLoanEntry(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'type', 'personName', 'personPhone', 'amount',
+          'date', 'note', 'isSettled', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'type', 'personName', 'personPhone', 'amount',
+          'date', 'note', 'isSettled', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId && data.ownerId.size() <= 128
+        && data.type in ['given', 'taken']
+        && data.personName is string && data.personName.size() >= 1 && data.personName.size() <= 120
+        && data.personPhone is string && data.personPhone.size() <= 30
+        && data.amount is number && data.amount >= 0 && data.amount <= 10000000
+        && data.date is string && data.date.size() >= 8 && data.date.size() <= 20
+        && data.note is string && data.note.size() <= 250
+        && data.isSettled is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNoteEntry(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'title', 'content', 'isPinned', 'date', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'title', 'content', 'isPinned', 'date', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId == userId && data.ownerId.size() <= 128
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 150
+        && data.content is string && data.content.size() <= 5000
+        && data.isPinned is bool
+        && data.date is string && data.date.size() >= 8 && data.date.size() <= 20
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNoticeItem(data) {
+      return data.keys().hasAll([
+          'title', 'body', 'category', 'versionTag', 'authorId', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title', 'body', 'category', 'versionTag', 'authorId', 'createdAt', 'updatedAt'
+        ])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.body is string && data.body.size() >= 1 && data.body.size() <= 2000
+        && data.category in ['notice', 'update', 'urgent']
+        && data.versionTag is string && data.versionTag.size() <= 30
+        && data.authorId is string && data.authorId.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAppConfig(data) {
+      return data.keys().hasAll(['version', 'updateTitle', 'updateNotes', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['version', 'updateTitle', 'updateNotes', 'updatedBy', 'updatedAt'])
+        && data.version is string && data.version.size() >= 1 && data.version.size() <= 30
+        && data.updateTitle is string && data.updateTitle.size() >= 1 && data.updateTitle.size() <= 150
+        && data.updateNotes is string && data.updateNotes.size() <= 1000
+        && data.updatedBy is string && data.updatedBy.size() <= 128
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSupportThread(data, threadId) {
+      return data.keys().hasAll([
+          'userId', 'userName', 'userPhone', 'lastMessage',
+          'unreadByAdmin', 'unreadByUser', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'userId', 'userName', 'userPhone', 'lastMessage',
+          'unreadByAdmin', 'unreadByUser', 'updatedAt'
+        ])
+        && data.userId is string && data.userId == threadId && data.userId.size() <= 128
+        && data.userName is string && data.userName.size() <= 100
+        && data.userPhone is string && data.userPhone.size() <= 30
+        && data.lastMessage is string && data.lastMessage.size() <= 300
+        && data.unreadByAdmin is bool
+        && data.unreadByUser is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSupportMessage(data) {
+      return data.keys().hasAll(['senderId', 'senderRole', 'text', 'createdAt'])
+        && data.keys().hasOnly(['senderId', 'senderRole', 'text', 'createdAt'])
+        && data.senderId is string && data.senderId == request.auth.uid && data.senderId.size() <= 128
+        && data.senderRole in ['user', 'admin']
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 1000
+        && data.createdAt is timestamp;
+    }
+
+    function isValidBookRoom(data) {
+      return data.keys().hasAll([
+          'name', 'emoji', 'colorKey', 'order', 'isActive', 'authorId', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'name', 'nameEn', 'emoji', 'colorKey', 'order', 'isActive', 'authorId', 'createdAt', 'updatedAt'
+        ])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && (!('nameEn' in data) || (data.nameEn is string && data.nameEn.size() <= 80))
+        && data.emoji is string && data.emoji.size() >= 1 && data.emoji.size() <= 16
+        && data.colorKey in ['emerald', 'teal', 'blue', 'pink', 'purple', 'amber', 'rose', 'indigo']
+        && data.order is number && data.order >= 0 && data.order <= 10000
+        && data.isActive is bool
+        && data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBookPost(data) {
+      return data.keys().hasAll([
+          'roomId', 'title', 'content', 'authorName', 'authorId',
+          'likesCount', 'isPublished', 'publishedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'roomId', 'title', 'content', 'authorName', 'authorId',
+          'imageDataUrl', 'likesCount', 'isPublished', 'publishedAt', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.roomId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.content is string && data.content.size() >= 1 && data.content.size() <= 20000
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 100
+        && data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128
+        && (!('imageDataUrl' in data) || (data.imageDataUrl is string && data.imageDataUrl.size() <= 220000))
+        && data.likesCount is number && data.likesCount >= 0 && data.likesCount <= 10000000
+        && data.isPublished is bool
+        && data.publishedAt is string && data.publishedAt.size() >= 8 && data.publishedAt.size() <= 20
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBookLike(data, userId) {
+      return data.keys().hasAll(['userId', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'createdAt'])
+        && data.userId is string && data.userId == userId && data.userId.size() <= 128
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCustomFeature(data) {
+      return data.keys().hasAll([
+          'name', 'emoji', 'description', 'placement', 'isActive', 'order', 'authorId', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'name', 'emoji', 'description', 'content', 'placement', 'toolMode', 'isActive', 'order', 'authorId', 'createdAt', 'updatedAt'
+        ])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.emoji is string && data.emoji.size() >= 1 && data.emoji.size() <= 16
+        && data.description is string && data.description.size() <= 400
+        && (!('content' in data) || (data.content is string && data.content.size() <= 4000))
+        && data.placement in ['home', 'bottom_nav', 'more']
+        && (!('toolMode' in data) || data.toolMode in ['info', 'calculator', 'prayer_times', 'ot_quick'])
+        && data.isActive is bool
+        && data.order is number && data.order >= 0 && data.order <= 10000
+        && data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAiChatMessage(data, userId) {
+      return data.keys().hasAll(['ownerId', 'role', 'text', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'role', 'text', 'createdAt'])
+        && data.ownerId is string && data.ownerId == userId && data.ownerId.size() <= 128
+        && data.role in ['user', 'model']
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 12000
+        && data.createdAt is timestamp;
+    }
+
+    function isValidTrackedUser(data, deviceId) {
+      return data.keys().hasAll([
+          'deviceId', 'userCode', 'profileName', 'deviceName',
+          'email', 'uid', 'joinedDateIso', 'joinedAt', 'lastSeenAt'
+        ])
+        && data.keys().hasOnly([
+          'deviceId', 'userCode', 'profileName', 'deviceName',
+          'email', 'uid', 'isBlocked', 'mergedInto', 'joinedDateIso', 'joinedAt', 'lastSeenAt'
+        ])
+        && data.deviceId is string && data.deviceId == deviceId && isValidDeviceId(data.deviceId)
+        && data.userCode is string && data.userCode.size() >= 8 && data.userCode.size() <= 20 && data.userCode.matches('^USER-[0-9]{3,8}$')
+        && data.profileName is string && data.profileName.size() >= 1 && data.profileName.size() <= 100
+        && data.deviceName is string && data.deviceName.size() >= 1 && data.deviceName.size() <= 120
+        && data.email is string && data.email.size() <= 200
+        && data.uid is string && data.uid.size() <= 128
+        && (!('isBlocked' in data) || data.isBlocked is bool)
+        && (!('mergedInto' in data) || (data.mergedInto is string && (data.mergedInto == '' || isValidDeviceId(data.mergedInto))))
+        && data.joinedDateIso is string && data.joinedDateIso.size() >= 8 && data.joinedDateIso.size() <= 20
+        && data.joinedAt is timestamp
+        && data.lastSeenAt is timestamp;
+    }
+
+    function isValidAdminNotification(data) {
+      return data.keys().hasAll([
+          'type', 'title', 'message', 'userCode', 'profileName', 'deviceId', 'isRead', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'type', 'title', 'message', 'userCode', 'profileName', 'deviceId', 'isRead', 'createdAt'
+        ])
+        && data.type in ['new_user']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 240
+        && data.userCode is string && data.userCode.size() >= 8 && data.userCode.size() <= 20 && data.userCode.matches('^USER-[0-9]{3,8}$')
+        && data.profileName is string && data.profileName.size() >= 1 && data.profileName.size() <= 100
+        && isValidDeviceId(data.deviceId)
+        && data.isRead is bool
+        && data.createdAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    // Single Immutable Admin Registry (Only the very first verified user can claim 'singleton'; locked forever after)
+    match /admin_registry/{registryId} {
+      allow get: if isValidId(registryId) && registryId == 'singleton' && isSignedIn();
+      allow list: if false;
+      allow create: if isValidId(registryId)
+        && registryId == 'singleton'
+        && isVerified()
+        && !exists(/databases/$(database)/documents/admin_registry/singleton)
+        && request.resource.data.keys().hasAll(['adminUid', 'initialized', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['adminUid', 'initialized', 'createdAt'])
+        && request.resource.data.adminUid is string
+        && request.resource.data.adminUid == request.auth.uid
+        && request.resource.data.adminUid.size() <= 128
+        && request.resource.data.initialized is bool
+        && request.resource.data.initialized == true
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // Users collection (PII strictly isolated to owner or admin)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && existing().uid == request.auth.uid);
+
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().role == 'user'
+        && incoming().isBlocked == false
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() || (
+            isOwner(userId)
+            && existing().isBlocked == false
+            && incoming().role == existing().role
+            && incoming().isBlocked == existing().isBlocked
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'email', 'name', 'bio', 'phone', 'companyName',
+              'designation', 'grade', 'workerId', 'joiningDate',
+              'photoDataUrl', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isValidId(userId) && isAdmin();
+
+      // Salary & Targets Config
+      match /config/{configId} {
+        allow get: if isValidId(userId) && isValidId(configId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if isValidId(userId) && isValidId(configId)
+          && isValidSalaryConfig(incoming(), userId)
+          && incoming().updatedAt == request.time
+          && (isAdmin() || (isOwner(userId) && isNotBlocked(userId)));
+        allow update: if isValidId(userId) && isValidId(configId)
+          && isValidSalaryConfig(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() || (
+              isOwner(userId) && isNotBlocked(userId)
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'basicSalary', 'otRatePerHour', 'nightBillAmount',
+                'tiffinBillAmount', 'attendanceBonus', 'productionBonus',
+                'otherBonuses', 'incomeTarget', 'expenseTarget', 'updatedAt'
+              ])
+            )
+          );
+        allow delete: if isValidId(userId) && isValidId(configId) && (isAdmin() || (isOwner(userId) && isNotBlocked(userId)));
+      }
+
+      // Daily Work Logs
+      match /work_logs/{logId} {
+        allow get: if isValidId(userId) && isValidId(logId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if isValidId(userId) && isValidId(logId)
+          && isValidWorkLog(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (isAdmin() || (isOwner(userId) && isNotBlocked(userId)));
+        allow update: if isValidId(userId) && isValidId(logId)
+          && isValidWorkLog(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() || (
+              isOwner(userId) && isNotBlocked(userId)
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'date', 'status', 'otHours', 'nightBill',
+                'tiffinBill', 'extraIncome', 'note', 'updatedAt'
+              ])
+            )
+          );
+        allow delete: if isValidId(userId) && isValidId(logId) && (isAdmin() || (isOwner(userId) && isNotBlocked(userId)));
+      }
+
+      // Daily Expenses
+      match /expenses/{expenseId} {
+        allow get: if isValidId(userId) && isValidId(expenseId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if isValidId(userId) && isValidId(expenseId)
+          && isValidExpenseEntry(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (isAdmin() || (isOwner(userId) && isNotBlocked(userId)));
+        allow update: if isValidId(userId) && isValidId(expenseId)
+          && isValidExpenseEntry(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() || (
+              isOwner(userId) && isNotBlocked(userId)
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'date', 'category', 'whereSpent', 'description', 'amount', 'updatedAt'
+              ])
+            )
+          );
+        allow delete: if isValidId(userId) && isValidId(expenseId) && (isAdmin() || (isOwner(userId) && isNotBlocked(userId)));
+      }
+
+      // Shop Dues
+      match /shop_dues/{dueId} {
+        allow get: if isValidId(userId) && isValidId(dueId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if isValidId(userId) && isValidId(dueId)
+          && isValidShopDueEntry(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (isAdmin() || (isOwner(userId) && isNotBlocked(userId)));
+        allow update: if isValidId(userId) && isValidId(dueId)
+          && isValidShopDueEntry(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() || (
+              isOwner(userId) && isNotBlocked(userId)
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'shopName', 'shopPhone', 'items', 'amount', 'paidAmount', 'date', 'isSettled', 'updatedAt'
+              ])
+            )
+          );
+        allow delete: if isValidId(userId) && isValidId(dueId) && (isAdmin() || (isOwner(userId) && isNotBlocked(userId)));
+      }
+
+      // Loans
+      match /loans/{loanId} {
+        allow get: if isValidId(userId) && isValidId(loanId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if isValidId(userId) && isValidId(loanId)
+          && isValidLoanEntry(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (isAdmin() || (isOwner(userId) && isNotBlocked(userId)));
+        allow update: if isValidId(userId) && isValidId(loanId)
+          && isValidLoanEntry(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() || (
+              isOwner(userId) && isNotBlocked(userId)
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'type', 'personName', 'personPhone', 'amount', 'date', 'note', 'isSettled', 'updatedAt'
+              ])
+            )
+          );
+        allow delete: if isValidId(userId) && isValidId(loanId) && (isAdmin() || (isOwner(userId) && isNotBlocked(userId)));
+      }
+
+      // Notes
+      match /notes/{noteId} {
+        allow get: if isValidId(userId) && isValidId(noteId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if isValidId(userId) && isValidId(noteId)
+          && isValidNoteEntry(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (isAdmin() || (isOwner(userId) && isNotBlocked(userId)));
+        allow update: if isValidId(userId) && isValidId(noteId)
+          && isValidNoteEntry(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() || (
+              isOwner(userId) && isNotBlocked(userId)
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'title', 'content', 'isPinned', 'date', 'updatedAt'
+              ])
+            )
+          );
+        allow delete: if isValidId(userId) && isValidId(noteId) && (isAdmin() || (isOwner(userId) && isNotBlocked(userId)));
+      }
+
+      // Persistent AI Chat Messages
+      match /ai_messages/{messageId} {
+        allow get: if isValidId(userId) && isValidId(messageId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if isValidId(userId) && isValidId(messageId)
+          && isValidAiChatMessage(incoming(), userId)
+          && incoming().createdAt == request.time
+          && (isAdmin() || (isOwner(userId) && isNotBlocked(userId)));
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(messageId) && (isAdmin() || (isOwner(userId) && isNotBlocked(userId)));
+      }
+    }
+
+    // Notice Board (Signed-in verified users can read; only Admin can write)
+    match /notices/{noticeId} {
+      allow get: if isValidId(noticeId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isValidId(noticeId)
+        && isAdmin()
+        && isValidNoticeItem(incoming())
+        && incoming().authorId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(noticeId)
+        && isAdmin()
+        && isValidNoticeItem(incoming())
+        && incoming().authorId == existing().authorId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'body', 'category', 'versionTag', 'updatedAt'
+        ]);
+      allow delete: if isValidId(noticeId) && isAdmin();
+    }
+
+    // Live App Update Config (Signed-in verified users can read; only Admin can write)
+    match /app_config/{configId} {
+      allow get: if isValidId(configId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create, update: if isValidId(configId)
+        && isAdmin()
+        && isValidAppConfig(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(configId) && isAdmin();
+    }
+
+    // Book Rooms (Active rooms readable by users; only Admin can create/edit/delete)
+    match /book_rooms/{roomId} {
+      allow get: if isValidId(roomId) && (isAdmin() || existing().isActive == true);
+      allow list: if isAdmin() || existing().isActive == true;
+      allow create: if isValidId(roomId)
+        && isAdmin()
+        && isValidBookRoom(incoming())
+        && incoming().authorId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(roomId)
+        && isAdmin()
+        && isValidBookRoom(incoming())
+        && incoming().authorId == existing().authorId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'nameEn', 'emoji', 'colorKey', 'order', 'isActive', 'updatedAt'
+        ]);
+      allow delete: if isValidId(roomId) && isAdmin();
+    }
+
+    // Book Posts (Published writings readable by users; Admin can create/edit/delete; Verified users can atomically like/unlike)
+    match /book_posts/{postId} {
+      allow get: if isValidId(postId) && (isAdmin() || existing().isPublished == true);
+      allow list: if isAdmin() || existing().isPublished == true;
+
+      allow create: if isValidId(postId)
+        && isAdmin()
+        && isValidBookPost(incoming())
+        && incoming().authorId == request.auth.uid
+        && incoming().likesCount == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(postId)
+        && isValidBookPost(incoming())
+        && incoming().authorId == existing().authorId
+        && incoming().createdAt == existing().createdAt
+        && (
+          (
+            isAdmin()
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'roomId', 'title', 'content', 'authorName', 'imageDataUrl', 'isPublished', 'publishedAt', 'updatedAt'
+            ])
+          ) || (
+            isSignedIn()
+            && isNotBlocked(request.auth.uid)
+            && existing().isPublished == true
+            && incoming().diff(existing()).affectedKeys().hasOnly(['likesCount'])
+            && (
+              (
+                incoming().likesCount == existing().likesCount + 1
+                && !exists(/databases/$(database)/documents/book_posts/$(postId)/likes/$(request.auth.uid))
+                && existsAfter(/databases/$(database)/documents/book_posts/$(postId)/likes/$(request.auth.uid))
+              ) || (
+                incoming().likesCount == existing().likesCount - 1
+                && incoming().likesCount >= 0
+                && exists(/databases/$(database)/documents/book_posts/$(postId)/likes/$(request.auth.uid))
+                && !existsAfter(/databases/$(database)/documents/book_posts/$(postId)/likes/$(request.auth.uid))
+              )
+            )
+          )
+        );
+
+      allow delete: if isValidId(postId) && isAdmin();
+
+      match /likes/{userId} {
+        allow get: if isValidId(postId) && isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow list: if false;
+        allow create: if isValidId(postId) && isValidId(userId)
+          && isOwner(userId)
+          && isNotBlocked(userId)
+          && isValidBookLike(incoming(), userId)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/book_posts/$(postId))
+          && getAfter(/databases/$(database)/documents/book_posts/$(postId)).data.likesCount
+             == get(/databases/$(database)/documents/book_posts/$(postId)).data.likesCount + 1;
+        allow update: if false;
+        allow delete: if isValidId(postId) && isValidId(userId)
+          && (
+            isAdmin() || (
+              isOwner(userId)
+              && isNotBlocked(userId)
+              && exists(/databases/$(database)/documents/book_posts/$(postId))
+              && getAfter(/databases/$(database)/documents/book_posts/$(postId)).data.likesCount
+                 == get(/databases/$(database)/documents/book_posts/$(postId)).data.likesCount - 1
+            )
+          );
+      }
+    }
+
+    // Support & Complaint Threads (One thread per userId)
+    match /support_threads/{threadId} {
+      allow get: if isValidId(threadId) && (isOwner(threadId) || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
+
+      allow create: if isValidId(threadId)
+        && isValidSupportThread(incoming(), threadId)
+        && incoming().updatedAt == request.time
+        && (isAdmin() || (isOwner(threadId) && isNotBlocked(threadId)));
+
+      allow update: if isValidId(threadId)
+        && isValidSupportThread(incoming(), threadId)
+        && incoming().userId == existing().userId
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() || (
+            isOwner(threadId) && isNotBlocked(threadId)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'userName', 'userPhone', 'lastMessage', 'unreadByAdmin', 'unreadByUser', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isValidId(threadId) && isAdmin();
+
+      match /messages/{messageId} {
+        allow get: if isValidId(threadId) && isValidId(messageId) && (
+          isAdmin() || (
+            isOwner(threadId) &&
+            exists(/databases/$(database)/documents/support_threads/$(threadId)) &&
+            get(/databases/$(database)/documents/support_threads/$(threadId)).data.userId == request.auth.uid
+          )
+        );
+        allow list: if isAdmin() || (
+          isOwner(threadId) &&
+          exists(/databases/$(database)/documents/support_threads/$(threadId)) &&
+          get(/databases/$(database)/documents/support_threads/$(threadId)).data.userId == request.auth.uid
+        );
+        allow create: if isValidId(threadId) && isValidId(messageId)
+          && isValidSupportMessage(incoming())
+          && incoming().createdAt == request.time
+          && (
+            (isAdmin() && incoming().senderRole == 'admin' &&
+             (exists(/databases/$(database)/documents/support_threads/$(threadId)) || existsAfter(/databases/$(database)/documents/support_threads/$(threadId)))) ||
+            (isOwner(threadId) && isNotBlocked(threadId) && incoming().senderRole == 'user' &&
+             (exists(/databases/$(database)/documents/support_threads/$(threadId)) || existsAfter(/databases/$(database)/documents/support_threads/$(threadId))))
+          );
+        allow update, delete: if false;
+      }
+    }
+
+    // Dynamic Admin-Created Features (Active features readable by all users; Admin manages all)
+    match /custom_features/{featureId} {
+      allow get: if isValidId(featureId) && (isAdmin() || existing().isActive == true);
+      allow list: if isAdmin() || existing().isActive == true;
+      allow create: if isValidId(featureId)
+        && isAdmin()
+        && isValidCustomFeature(incoming())
+        && incoming().authorId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(featureId)
+        && isAdmin()
+        && isValidCustomFeature(incoming())
+        && incoming().authorId == existing().authorId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'emoji', 'description', 'content', 'placement', 'toolMode', 'isActive', 'order', 'updatedAt'
+        ]);
+      allow delete: if isValidId(featureId) && isAdmin();
+    }
+
+    // Sequential User Counter (Atomic +1 per new device registration)
+    match /app_stats/{statId} {
+      allow get: if isValidId(statId) && statId == 'user_counter';
+      allow list: if false;
+      allow create: if isValidId(statId)
+        && statId == 'user_counter'
+        && !exists(/databases/$(database)/documents/app_stats/user_counter)
+        && incoming().keys().hasAll(['count', 'updatedAt'])
+        && incoming().keys().hasOnly(['count', 'updatedAt'])
+        && incoming().count is int
+        && incoming().count == 1
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(statId)
+        && statId == 'user_counter'
+        && incoming().keys().hasAll(['count', 'updatedAt'])
+        && incoming().keys().hasOnly(['count', 'updatedAt'])
+        && incoming().count is int
+        && incoming().count == existing().count + 1
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // Device-level User Tracking & Device Workspace (Works with or without Gmail; only Admin can list all records)
+    match /tracked_users/{deviceId} {
+      allow get: if isValidDeviceId(deviceId);
+      allow list: if isAdmin() || (isSignedIn() && existing().uid == request.auth.uid);
+      allow create: if isValidDeviceId(deviceId)
+        && isValidTrackedUser(incoming(), deviceId)
+        && (!('isBlocked' in incoming()) || incoming().isBlocked == false)
+        && (!('mergedInto' in incoming()) || incoming().mergedInto == '')
+        && incoming().joinedAt == request.time
+        && incoming().lastSeenAt == request.time
+        && (
+          (!exists(/databases/$(database)/documents/app_stats/user_counter)
+            && getAfter(/databases/$(database)/documents/app_stats/user_counter).data.count == 1) ||
+          (exists(/databases/$(database)/documents/app_stats/user_counter)
+            && getAfter(/databases/$(database)/documents/app_stats/user_counter).data.count
+              == get(/databases/$(database)/documents/app_stats/user_counter).data.count + 1)
+        );
+      allow update: if isValidDeviceId(deviceId)
+        && isValidTrackedUser(incoming(), deviceId)
+        && incoming().deviceId == existing().deviceId
+        && incoming().userCode == existing().userCode
+        && incoming().joinedAt == existing().joinedAt
+        && incoming().lastSeenAt == request.time
+        && (
+          isAdmin() || (
+            incoming().joinedDateIso == existing().joinedDateIso
+            && (!('isBlocked' in incoming()) ? !('isBlocked' in existing()) : (('isBlocked' in existing()) && incoming().isBlocked == existing().isBlocked))
+            && (
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'profileName', 'deviceName', 'email', 'uid', 'lastSeenAt'
+              ])
+              || (
+                isSignedIn()
+                && incoming().diff(existing()).affectedKeys().hasOnly([
+                  'profileName', 'deviceName', 'email', 'uid', 'mergedInto', 'lastSeenAt'
+                ])
+                && ('mergedInto' in incoming())
+                && isValidDeviceId(incoming().mergedInto)
+                && exists(/databases/$(database)/documents/tracked_users/$(incoming().mergedInto))
+              )
+            )
+          )
+        );
+      allow delete: if isValidDeviceId(deviceId) && isAdmin();
+
+      match /profile/{profileId} {
+        allow get: if isValidDeviceId(deviceId) && isValidId(profileId);
+        allow list: if isAdmin() || (isValidDeviceId(deviceId) && existing().uid == deviceId);
+        allow create: if isValidDeviceId(deviceId) && isValidId(profileId)
+          && isValidUserProfile(incoming(), deviceId)
+          && incoming().role == 'user'
+          && incoming().isBlocked == false
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (isAdmin() || isDeviceNotBlocked(deviceId));
+        allow update: if isValidDeviceId(deviceId) && isValidId(profileId)
+          && isValidUserProfile(incoming(), deviceId)
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() || (
+              isDeviceNotBlocked(deviceId)
+              && incoming().role == existing().role
+              && incoming().isBlocked == existing().isBlocked
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'email', 'name', 'bio', 'phone', 'companyName',
+                'designation', 'grade', 'workerId', 'joiningDate',
+                'photoDataUrl', 'updatedAt'
+              ])
+            )
+          );
+        allow delete: if isValidDeviceId(deviceId) && isValidId(profileId) && isAdmin();
+      }
+
+      match /config/{configId} {
+        allow get: if isValidDeviceId(deviceId) && isValidId(configId);
+        allow list: if isAdmin() || (isValidDeviceId(deviceId) && existing().ownerId == deviceId);
+        allow create: if isValidDeviceId(deviceId) && isValidId(configId)
+          && isValidSalaryConfig(incoming(), deviceId)
+          && incoming().updatedAt == request.time
+          && (isAdmin() || isDeviceNotBlocked(deviceId));
+        allow update: if isValidDeviceId(deviceId) && isValidId(configId)
+          && isValidSalaryConfig(incoming(), deviceId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() || (
+              isDeviceNotBlocked(deviceId)
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'basicSalary', 'otRatePerHour', 'nightBillAmount',
+                'tiffinBillAmount', 'attendanceBonus', 'productionBonus',
+                'otherBonuses', 'incomeTarget', 'expenseTarget', 'updatedAt'
+              ])
+            )
+          );
+        allow delete: if isValidDeviceId(deviceId) && isValidId(configId) && (isAdmin() || isDeviceNotBlocked(deviceId));
+      }
+
+      match /work_logs/{logId} {
+        allow get: if isValidDeviceId(deviceId) && isValidId(logId);
+        allow list: if isAdmin() || (isValidDeviceId(deviceId) && existing().ownerId == deviceId);
+        allow create: if isValidDeviceId(deviceId) && isValidId(logId)
+          && isValidWorkLog(incoming(), deviceId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (isAdmin() || isDeviceNotBlocked(deviceId));
+        allow update: if isValidDeviceId(deviceId) && isValidId(logId)
+          && isValidWorkLog(incoming(), deviceId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() || (
+              isDeviceNotBlocked(deviceId)
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'date', 'status', 'otHours', 'nightBill',
+                'tiffinBill', 'extraIncome', 'note', 'updatedAt'
+              ])
+            )
+          );
+        allow delete: if isValidDeviceId(deviceId) && isValidId(logId) && (isAdmin() || isDeviceNotBlocked(deviceId));
+      }
+
+      match /expenses/{expenseId} {
+        allow get: if isValidDeviceId(deviceId) && isValidId(expenseId);
+        allow list: if isAdmin() || (isValidDeviceId(deviceId) && existing().ownerId == deviceId);
+        allow create: if isValidDeviceId(deviceId) && isValidId(expenseId)
+          && isValidExpenseEntry(incoming(), deviceId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (isAdmin() || isDeviceNotBlocked(deviceId));
+        allow update: if isValidDeviceId(deviceId) && isValidId(expenseId)
+          && isValidExpenseEntry(incoming(), deviceId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() || (
+              isDeviceNotBlocked(deviceId)
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'date', 'category', 'whereSpent', 'description', 'amount', 'updatedAt'
+              ])
+            )
+          );
+        allow delete: if isValidDeviceId(deviceId) && isValidId(expenseId) && (isAdmin() || isDeviceNotBlocked(deviceId));
+      }
+
+      match /shop_dues/{dueId} {
+        allow get: if isValidDeviceId(deviceId) && isValidId(dueId);
+        allow list: if isAdmin() || (isValidDeviceId(deviceId) && existing().ownerId == deviceId);
+        allow create: if isValidDeviceId(deviceId) && isValidId(dueId)
+          && isValidShopDueEntry(incoming(), deviceId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (isAdmin() || isDeviceNotBlocked(deviceId));
+        allow update: if isValidDeviceId(deviceId) && isValidId(dueId)
+          && isValidShopDueEntry(incoming(), deviceId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() || (
+              isDeviceNotBlocked(deviceId)
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'shopName', 'shopPhone', 'items', 'amount', 'paidAmount', 'date', 'isSettled', 'updatedAt'
+              ])
+            )
+          );
+        allow delete: if isValidDeviceId(deviceId) && isValidId(dueId) && (isAdmin() || isDeviceNotBlocked(deviceId));
+      }
+
+      match /loans/{loanId} {
+        allow get: if isValidDeviceId(deviceId) && isValidId(loanId);
+        allow list: if isAdmin() || (isValidDeviceId(deviceId) && existing().ownerId == deviceId);
+        allow create: if isValidDeviceId(deviceId) && isValidId(loanId)
+          && isValidLoanEntry(incoming(), deviceId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (isAdmin() || isDeviceNotBlocked(deviceId));
+        allow update: if isValidDeviceId(deviceId) && isValidId(loanId)
+          && isValidLoanEntry(incoming(), deviceId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() || (
+              isDeviceNotBlocked(deviceId)
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'type', 'personName', 'personPhone', 'amount', 'date', 'note', 'isSettled', 'updatedAt'
+              ])
+            )
+          );
+        allow delete: if isValidDeviceId(deviceId) && isValidId(loanId) && (isAdmin() || isDeviceNotBlocked(deviceId));
+      }
+
+      match /notes/{noteId} {
+        allow get: if isValidDeviceId(deviceId) && isValidId(noteId);
+        allow list: if isAdmin() || (isValidDeviceId(deviceId) && existing().ownerId == deviceId);
+        allow create: if isValidDeviceId(deviceId) && isValidId(noteId)
+          && isValidNoteEntry(incoming(), deviceId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (isAdmin() || isDeviceNotBlocked(deviceId));
+        allow update: if isValidDeviceId(deviceId) && isValidId(noteId)
+          && isValidNoteEntry(incoming(), deviceId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() || (
+              isDeviceNotBlocked(deviceId)
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'title', 'content', 'isPinned', 'date', 'updatedAt'
+              ])
+            )
+          );
+        allow delete: if isValidDeviceId(deviceId) && isValidId(noteId) && (isAdmin() || isDeviceNotBlocked(deviceId));
+      }
+    }
+
+    // Admin Notifications for New User Joins (Atomically tied to new tracked_users creation; Admin-only read/update)
+    match /admin_notifications/{notifId} {
+      allow get: if isValidId(notifId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(notifId)
+        && isValidAdminNotification(incoming())
+        && incoming().isRead == false
+        && incoming().createdAt == request.time
+        && !exists(/databases/$(database)/documents/tracked_users/$(incoming().deviceId))
+        && existsAfter(/databases/$(database)/documents/tracked_users/$(incoming().deviceId));
+      allow update: if isValidId(notifId)
+        && isAdmin()
+        && isValidAdminNotification(incoming())
+        && incoming().type == existing().type
+        && incoming().title == existing().title
+        && incoming().message == existing().message
+        && incoming().userCode == existing().userCode
+        && incoming().profileName == existing().profileName
+        && incoming().deviceId == existing().deviceId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['isRead']);
+      allow delete: if isValidId(notifId) && isAdmin();
+    }
+  }
+}

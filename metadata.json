@@ -1,0 +1,6 @@
+{
+  "name": "Worker Hisab",
+  "description": "Garment workers' bilingual (Bengali & English) salary, overtime, expense, loan, and record-keeping mobile app with offline-first sync.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
