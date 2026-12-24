@@ -12,19 +12,19 @@
   "lang": "bn",
   "icons": [
     {
-      "src": "/pwa-192x192.png",
+      "src": "/IMG-20261224-WA4905-ezgif.com-jpg-to-png-converter.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/pwa-512x512.png",
+      "src": "/IMG-20261224-WA7617-ezgif.com-jpg-to-png-converter.png"
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/pwa-512x512.png",
+      "src": "/IMG-20261224-WA7617-ezgif.com-jpg-to-png-converter.png"
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
