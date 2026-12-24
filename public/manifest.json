@@ -12,21 +12,21 @@
   "lang": "bn",
   "icons": [
     {
-      "src": "/IMG-20261225-WA9787.jpg",
+      "src": "/launchericon-192x192.png",
       "sizes": "192x192",
-      "type": "image/jpeg",
+      "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/IMG-20261225-WA2804.jpg",
+      "src": "/launchericon-512x512.png",
       "sizes": "512x512",
-      "type": "image/jpeg",
+      "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/IMG-20261225-WA6372.jpg",
+      "src": "/launchericon-512x512.png",
       "sizes": "512x512",
-      "type": "image/jpeg",
+      "type": "image/png",
       "purpose": "maskable"
     }
   ]
