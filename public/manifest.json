@@ -2,7 +2,7 @@
   "id": "/",
   "name": "Worker Hisab",
   "short_name": "Worker Hisab",
-  "description": "গার্মেন্টস শ্রমিকদের বেতন,
+  "description": "গার্মেন্টস শ্রমিকদের বেতন হিসাব",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
@@ -24,7 +24,7 @@
       "purpose": "any"
     },
     {
-      "src": "/pwa-maskable-512x512.p
+      "src": "/pwa-maskable-512x512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
